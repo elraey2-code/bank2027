@@ -99,7 +99,7 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)playIntro();
 .dock button:hover{filter:brightness(1.08)}
 .dock button:disabled{opacity:.45!important;filter:saturate(.20) brightness(.95)!important;cursor:default}
 </style>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js").catch(function(){});});}</script>
+<script>if("serviceWorker" in navigator){var hadSW=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadSW&&!window.__swr){window.__swr=1;location.reload();}});window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js").catch(function(){});});}</script>
 <style>
 #asstBtn{border:1px solid #2b8b96;background:#123c48;color:#bdf0f6;border-radius:9px;font:700 12.5px/1 "Segoe UI",Tahoma,Arial,sans-serif;padding:6px 9px;margin-inline-start:6px;cursor:pointer}
 #asstBtn:hover{filter:brightness(1.15)}
@@ -261,9 +261,11 @@ function stop(){try{audioEl.pause();audioEl.currentTime=0;}catch(e){}if(curBtn){
 audioEl.addEventListener('ended',function(){if(curBtn){curBtn.classList.remove('on');curBtn=null;}});
 function probe(src){
   if(probed[src]!==undefined)return Promise.resolve(probed[src]);
-  return fetch(src,{cache:'force-cache'}).then(function(r){if(!r.ok)throw new Error('x');return r.blob();})
-   .then(function(b){cache[src]=URL.createObjectURL(b);probed[src]=true;return true;})
-   .catch(function(){probed[src]=false;return false;});
+  return fetch(src,{cache:'force-cache'}).then(function(r){
+    if(r.status===404){probed[src]='missing';return 'missing';}
+    if(!r.ok)return 'offline';
+    return r.blob().then(function(b){cache[src]=URL.createObjectURL(b);probed[src]='ok';return 'ok';});
+  }).catch(function(){return 'offline';});
 }
 var AMAP=null;
 function audioMap(){
@@ -280,16 +282,17 @@ function playBtn(topicId){
   b.appendChild(t);
   b.onclick=function(){
     if(b.classList.contains('on')){stop();return;}
-    stop();b.disabled=true;
-    var p=probe(src).then(function(ok){
-      if(!ok){b.disabled=true;t.textContent='الصوت قيد التسجيل';return;}
-      b.disabled=false;audioEl.src=cache[src];
-      var pl=audioEl.play();if(pl&&pl.catch)pl.catch(function(){});
+    stop();
+    var u=cache[src]||src;
+    try{
+      audioEl.src=u;
+      var pl=audioEl.play();
+      if(pl&&pl.catch)pl.catch(function(){b.classList.remove('on');curBtn=null;b.disabled=false;t.textContent='تعذر التشغيل، اضغط تاني';});
       b.classList.add('on');curBtn=b;
-    });
-    return p;
+    }catch(e){b.disabled=false;t.textContent='تعذر التشغيل، اضغط تاني';return;}
+    if(!cache[src])probe(src);
   };
-  probe(src).then(function(ok){if(!ok){b.disabled=true;t.textContent='الصوت قيد التسجيل';}});
+  probe(src).then(function(st){if(st==='missing'){b.disabled=true;t.textContent='الصوت قيد التسجيل';}else if(st==='offline'){t.textContent='مش متاح من غير نت';}});
   return b;
 }
 function card(c){
@@ -459,6 +462,7 @@ var audioEl=new Audio();audioEl.preload='auto';
 var curBtn=null,clipCache={};
 function stopAudio(){try{audioEl.pause();audioEl.currentTime=0;}catch(e){}if(curBtn){curBtn.classList.remove('on');curBtn=null;}}
 audioEl.addEventListener('ended',function(){if(curBtn){curBtn.classList.remove('on');curBtn=null;}});
+audioEl.addEventListener('error',function(){if(curBtn){var b=curBtn;curBtn=null;markErr(b);}});
 function resolveSrc(src){
   if(src.indexOf('data:')===0)return Promise.resolve(src);
   if(clipCache[src])return Promise.resolve(clipCache[src]);
@@ -467,13 +471,17 @@ function resolveSrc(src){
 }
 var probed={};
 function probe(src){
-  if(src.indexOf('data:')===0)return Promise.resolve(true);
+  if(src.indexOf('data:')===0)return Promise.resolve('ok');
   if(probed[src]!==undefined)return Promise.resolve(probed[src]);
-  return fetch(src,{cache:'force-cache'}).then(function(r){if(!r.ok)throw new Error('x');return r.blob();})
-    .then(function(b){clipCache[src]=URL.createObjectURL(b);probed[src]=true;return true;})
-    .catch(function(){probed[src]=false;return false;});
+  return fetch(src,{cache:'force-cache'}).then(function(r){
+    if(r.status===404){probed[src]='missing';return 'missing';}
+    if(!r.ok)return 'offline';
+    return r.blob().then(function(b){clipCache[src]=URL.createObjectURL(b);probed[src]='ok';return 'ok';});
+  }).catch(function(){return 'offline';});
 }
 function markOff(btn){if(!btn)return;btn.disabled=true;btn.classList.remove('on');if(btn._sub)btn._sub.textContent='الصوت قيد التسجيل';}
+function markErr(btn){if(!btn)return;btn.disabled=false;btn.classList.remove('on');if(btn._sub)btn._sub.textContent='تعذر التشغيل، اضغط تاني';}
+function markNet(btn){if(!btn)return;btn.disabled=false;btn.classList.remove('on');if(btn._sub)btn._sub.textContent='مش متاح من غير نت';}
 function makePlay(label,sub,src,btn){
   btn=btn||el('button','asst-play');
   btn.type='button';
@@ -485,13 +493,14 @@ function makePlay(label,sub,src,btn){
   btn.onclick=function(){
     if(btn.classList.contains('on')){stopAudio();return;}
     stopAudio();
-    btn.disabled=true;
-    resolveSrc(src).then(function(u){
-      btn.disabled=false;audioEl.src=u;
+    var u=clipCache[src]||src;
+    try{
+      audioEl.src=u;
       var p=audioEl.play();
-      if(p&&p.catch)p.catch(function(){});
+      if(p&&p.catch)p.catch(function(){markErr(btn);});
       btn.classList.add('on');curBtn=btn;
-    }).catch(function(){markOff(btn);});
+    }catch(e){markErr(btn);return;}
+    if(!clipCache[src]&&src.indexOf('data:')!==0)probe(src);
   };
   return btn;
 }
@@ -550,8 +559,9 @@ function build(q){
   var tsrc=audioMap()['t:'+q.topic]||('audio/t/'+q.topic+'.mp3');
   var tb=makePlay('اسمع قاعدة الموضوع','شرح مختصر للموضوع',tsrc);
   audioBox.appendChild(tb);
-  probe(qsrc).then(function(ok){if(!ok)markOff(qb);});
-  probe(tsrc).then(function(ok){if(!ok)markOff(tb);});
+  audioBox.appendChild(el('div','asst-src','لو مش سامع الصوت، اتأكد إن صوت الوسائط في الجوال مفتوح.'));
+  probe(qsrc).then(function(st){if(st==='missing')markOff(qb);else if(st==='offline')markNet(qb);});
+  probe(tsrc).then(function(st){if(st==='missing')markOff(tb);else if(st==='offline')markNet(tb);});
   body.replaceChildren();
   body.appendChild(ansBox);
   body.appendChild(renderReason(q,c));

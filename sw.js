@@ -1,10 +1,12 @@
-const CACHE = 'bank2027-v19-notes';
+const CACHE = 'bank2027-v20-audio';
 const ASSETS = ['./index.html', './bank-0.bin', './bank-1.bin', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(ASSETS);
+    for (const a of ASSETS) {
+      try { await cache.add(new Request(a, { cache: 'reload' })); } catch (e) {}
+    }
     await self.skipWaiting();
   })());
 });
@@ -27,8 +29,13 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE);
 
     if (req.mode === 'navigate') {
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) { cache.put('./index.html', res.clone()); return res; }
+      } catch (e) {}
       const page = await cache.match('./index.html');
       if (page) return page;
+      return new Response('', { status: 504, statusText: 'offline' });
     }
 
     const hit = await cache.match(req, { ignoreSearch: true });
@@ -39,9 +46,7 @@ self.addEventListener('fetch', (event) => {
       if (res && res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {
-      const page = await cache.match('./index.html');
-      if (page) return page;
-      throw err;
+      return new Response('', { status: 504, statusText: 'offline' });
     }
   })());
 });
