@@ -1,4 +1,4 @@
-const CACHE = 'bank2027-v15-2';
+const CACHE = 'bank2027-v19-notes';
 const ASSETS = ['./index.html', './bank-0.bin', './bank-1.bin', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
