@@ -1,4 +1,4 @@
-const CACHE = 'bank2027-v22-ios';
+const CACHE = 'bank2027-v23-audiofix';
 const ASSETS = ['./index.html', './bank-0.bin', './bank-1.bin', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

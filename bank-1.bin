@@ -498,6 +498,7 @@ function makePlay(label,sub,src,btn){
       audioEl.src=u;
       var p=audioEl.play();
       if(p&&p.catch)p.catch(function(){markErr(btn);});
+      if(s)s.textContent=sub;
       btn.classList.add('on');curBtn=btn;
     }catch(e){markErr(btn);return;}
     if(!clipCache[src]&&src.indexOf('data:')!==0)probe(src);
