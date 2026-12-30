@@ -25,17 +25,17 @@ html,body{margin:0;height:100%;background:#0c2935;color:#f6fcfd;font:600 16px/1.
   function fail(t){ m.textContent = 'تعذّر التحميل: ' + t + ' — تأكد من الإنترنت وأعد فتح الصفحة.'; }
   (async function(){
     try {
-      var bufs = [], total = 0;
+      var dec = new TextDecoder('utf-8'), html = '';
       for (var i = 0; i < PARTS.length; i++) {
         var r = await fetch(PARTS[i], {cache: 'force-cache'});
         if (!r.ok) throw new Error('الجزء ' + (i + 1) + ': HTTP ' + r.status);
         var b = new Uint8Array(await r.arrayBuffer());
-        bufs.push(b); total += b.length;
+        html += dec.decode(b, {stream: true});
+        b = null;
         p.style.width = Math.round(((i + 1) / PARTS.length) * 100) + '%';
+        await new Promise(function(res){ setTimeout(res, 0); });
       }
-      var all = new Uint8Array(total), off = 0;
-      for (var j = 0; j < bufs.length; j++) { all.set(bufs[j], off); off += bufs[j].length; }
-      var html = new TextDecoder('utf-8').decode(all);
+      html += dec.decode();
       document.open(); document.write(html); document.close();
     } catch (e) { fail(e && e.message ? e.message : String(e)); }
   })();
